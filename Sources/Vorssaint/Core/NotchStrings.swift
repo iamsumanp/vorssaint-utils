@@ -104,6 +104,8 @@ struct NotchStrings {
     let restingGlassTransparencyHint: String
     let restingGlassFrost: String
     let restingGlassFrostHint: String
+    /// How black the see-through island stays. Only English is translated.
+    var translucentDarkness = "Darkness"
 }
 
 extension FeatureStrings {
