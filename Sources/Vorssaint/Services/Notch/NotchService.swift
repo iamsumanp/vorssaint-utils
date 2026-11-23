@@ -622,7 +622,33 @@ final class NotchService: ObservableObject {
     var compactActivities: [NotchCompactActivity] {
         NotchSupport.compactActivities(timer: hasTimerActivity, watch: hasWatchActivity, downloads: hasDownloadActivity,
                                       agents: hasAgentActivity, calendar: hasCalendarActivity,
-                                      music: hasMusicActivity, keepAwake: hasKeepAwakeActivity)
+                                      music: hasMusicActivity, keepAwake: hasKeepAwakeActivity,
+                                      meetingFirst: hasJoinableMeeting)
+    }
+
+    /// The counted-down event is a call that can be joined now.
+    var hasJoinableMeeting: Bool {
+        guard let countdown = NotchCalendarService.shared.countdown else { return false }
+        return NotchMeetingSupport.canJoin(countdown.event, at: Date())
+    }
+
+    /// The countdown itself does not change as its call becomes joinable, so
+    /// the island looks again then, to put the call first and show Join.
+    private var joinWindowTimer: Timer?
+    private func scheduleJoinWindowRefresh() {
+        joinWindowTimer?.invalidate(); joinWindowTimer = nil
+        guard let event = NotchCalendarService.shared.countdown?.event, event.meetingURL != nil else { return }
+        let opens = event.start.addingTimeInterval(-NotchMeetingSupport.joinLeadTime)
+        guard opens > Date() else { return }
+        let timer = Timer(fire: opens.addingTimeInterval(0.5), interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.objectWillChange.send()
+                self?.refreshPresentation()
+            }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        joinWindowTimer = timer
     }
 
     var showsCompactActivityPicker: Bool {
@@ -788,11 +814,15 @@ final class NotchService: ObservableObject {
         // Measured at the narrowest wing the strip may take.
         let provisional = geometry.compactCalendarGeometry(wing: 0, paired: companion != nil, showsJoin: showsJoin)
         let inset = provisional.compactActivityEdgeInset(boxHeight: 9, radius: 0)
+        let joinWidth = NotchMeetingSupport.canJoin(countdown.event, at: Date())
+            ? NotchMeetingSupport.joinPillWidth(L10n.shared.language) + NotchCalendarSupport.stripClockSpacing : 0
         if let companion {
+            // The fork's Join pill and upstream's Join button never show
+            // together, so the wider of the two is kept.
             let join = showsJoin
                 ? NotchCalendarSupport.stripJoinSpacing + NotchCalendarSupport.stripJoinWidth
                 : 0
-            let sides = max(inset + calendarClockWidth + join, companionMarkWidth(companion, in: provisional))
+            let sides = max(inset + calendarClockWidth + max(join, joinWidth), companionMarkWidth(companion, in: provisional))
                 + NotchTimerSupport.stripCameraGap
             // A download keeps room for its percentage, as beside a timer.
             return companion == .downloads ? max(80, sides) : sides
@@ -809,8 +839,8 @@ final class NotchService: ObservableObject {
         // while the minutes count down.
         let clockSide = width(calendarClockShape, .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
             + NotchCalendarSupport.stripClockSpacing
-            + width(NotchCalendarSupport.timeText(countdown, locale: language.formattingLocale()),
-                    .monospacedDigitSystemFont(ofSize: 11, weight: .medium))
+            + max(joinWidth, width(NotchCalendarSupport.timeText(countdown, locale: language.formattingLocale()),
+                                   .monospacedDigitSystemFont(ofSize: 11, weight: .medium)))
         let joinSide = showsJoin
             ? NotchCalendarSupport.stripJoinSpacing + NotchCalendarSupport.stripJoinWidth
             : 0
@@ -1529,6 +1559,19 @@ final class NotchService: ObservableObject {
     }
 
     /// Opens the Calendar page scrolled to the countdown's event.
+    /// Joins the countdown's call: by the fork's rules once it can be joined,
+    /// else through upstream's Join button while that is switched on. False
+    /// when there is nothing to join, so a click opens the event instead.
+    @discardableResult
+    func joinCountdownMeeting() -> Bool {
+        let countdown = NotchCalendarService.shared.countdown
+        guard let event = countdown?.event else { return false }
+        if NotchMeetingSupport.canJoin(event, at: Date()) { return NotchMeetingSupport.join(event) }
+        guard NotchCalendarSupport.showsJoinButton(for: countdown), let url = event.meetingURL else { return false }
+        NSWorkspace.shared.open(url)
+        return true
+    }
+
     func openCountdownEvent() {
         let calendar = NotchCalendarService.shared
         calendar.revealing = calendar.countdown?.event.id
@@ -1539,11 +1582,6 @@ final class NotchService: ObservableObject {
     }
 
     /// Opens a Teams, Zoom or Google Meet link from the countdown event.
-    func joinCountdownMeeting() {
-        guard let url = NotchCalendarService.shared.countdown?.event.meetingURL else { return }
-        NSWorkspace.shared.open(url)
-    }
-
     /// A floating capsule's Join icon is under the pointer, and the countdown
     /// still has a meeting link to open.
     var calendarStripJoinsOnActivate: Bool {
@@ -2985,6 +3023,8 @@ final class NotchService: ObservableObject {
                 // Same overlay covers Join: a rest on the icon joins in place.
                 else if self.geometry.floats, self.calendarStripJoinsOnActivate { self.joinCountdownMeeting() }
                 else if !self.expanded, self.compactActivity == .calendar {
+                    // A capsule showing Join joins the call; otherwise it opens the event.
+                    if self.geometry.floats, self.joinCountdownMeeting() { return }
                     self.openCountdownEvent()
                 } else { self.toggle() }
             })
@@ -4816,6 +4856,7 @@ final class NotchService: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in
                     self?.syncMascotCalendar()
+                    self?.scheduleJoinWindowRefresh()
                     self?.syncMenuSpaceMonitoring()
                     self?.objectWillChange.send()
                     self?.refreshPresentation()

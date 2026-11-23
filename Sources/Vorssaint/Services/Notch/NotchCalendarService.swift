@@ -29,8 +29,10 @@ private actor NotchCalendarReader {
                                       title: event.title ?? "", calendar: event.calendar.title,
                                       start: start, end: end, allDay: event.isAllDay,
                                       location: event.location ?? "",
-                                      meetingURL: NotchCalendarSupport.meetingURL(
-                                        url: event.url, location: event.location ?? "", notes: event.notes),
+                                      meetingURL: NotchMeetingSupport.link(
+                                          in: [event.url?.absoluteString, event.location, event.notes])
+                                        ?? NotchCalendarSupport.meetingURL(
+                                            url: event.url, location: event.location ?? "", notes: event.notes),
                                       color: Self.tint(event.calendar),
                                       calendarItemIdentifier: event.calendarItemIdentifier,
                                       recurring: recurring, countdownKey: countdownKey)
@@ -180,8 +182,10 @@ final class NotchCalendarService: NSObject, ObservableObject {
         loading = events.isEmpty
         task = Task { @MainActor [weak self] in
             let result = await reader.read(interval: interval, excluded: excluded)
+                + NotchMeetingSupport.testMeetings(in: interval)
             let currentResult = needsCurrentRead
-                ? await reader.read(interval: currentInterval, excluded: excluded) : result
+                ? await reader.read(interval: currentInterval, excluded: excluded)
+                    + NotchMeetingSupport.testMeetings(in: currentInterval) : result
             guard !Task.isCancelled else { return }
             let authorized = await reader.hasFullAccess
             guard !Task.isCancelled, let self, self.generation == requested,
