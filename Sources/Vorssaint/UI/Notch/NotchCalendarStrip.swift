@@ -141,16 +141,8 @@ struct NotchCalendarStrip: View {
             HStack(spacing: NotchCalendarSupport.stripJoinSpacing) {
                 if showsJoin { joinControl }
                 Button { service.openCountdownEvent() } label: {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: NotchCalendarSupport.stripClockSpacing) {
-                            Self.clock(remaining, ongoing: countdown.ongoing)
-                            Text(NotchCalendarSupport.timeText(countdown, locale: l10n.language.formattingLocale()))
-                                .font(.system(size: 11, weight: .medium)).monospacedDigit()
-                                .foregroundStyle(.white.opacity(0.55))
-                                .fixedSize()
-                        }
-                        Self.clock(remaining, ongoing: countdown.ongoing)
-                    }
+                    // As in Peaky: the time left alone, no start time beside it.
+                    Self.clock(remaining, ongoing: countdown.ongoing)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
@@ -298,10 +290,11 @@ struct NotchCalendarStrip: View {
         }
     }
 
+    /// The calendar's colour as a short upright bar, as Peaky marks a meeting.
     private static func dot(_ event: NotchCalendarEvent) -> some View {
-        Circle().fill(event.color.color).frame(width: NotchCalendarSupport.stripDotWidth,
-                                               height: NotchCalendarSupport.stripDotWidth)
-            .overlay { Circle().strokeBorder(.white.opacity(0.5), lineWidth: 0.5) }
+        RoundedRectangle(cornerRadius: NotchCalendarSupport.stripDotWidth / 2, style: .continuous)
+            .fill(event.color.color)
+            .frame(width: NotchCalendarSupport.stripDotWidth, height: 12)
             .accessibilityHidden(true)
     }
 
