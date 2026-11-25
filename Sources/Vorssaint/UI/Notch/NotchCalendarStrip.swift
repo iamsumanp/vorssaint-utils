@@ -141,16 +141,17 @@ struct NotchCalendarStrip: View {
             HStack(spacing: NotchCalendarSupport.stripJoinSpacing) {
                 if showsJoin { joinControl }
                 Button { service.openCountdownEvent() } label: {
-                    // As in Peaky: the time left alone, no start time beside it.
+                    // As in Peaky: the time left alone, no start time beside it, at
+                    // the island's far right edge.
                     Self.clock(remaining, ongoing: countdown.ongoing)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                     .contentShape(Rectangle())
                 }
                 .modifier(countdownAccessibility(countdown, title: title, now: now, showsJoin: showsJoin))
             }
             .padding(.trailing, inset)
             .frame(width: geometry.compactActivityWingWidth, height: geometry.compactActivityContentHeight,
-                   alignment: .leading)
+                   alignment: .trailing)
         }
         .frame(width: geometry.compactActivitySize.width - geometry.compactActivityHorizontalPadding * 2,
                height: geometry.compactActivityContentHeight)
