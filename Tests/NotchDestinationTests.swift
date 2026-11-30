@@ -126,6 +126,9 @@ enum NotchDestinationContract {
         var requestedDetail: MetricDetailKind?
         var detailHasPage = false
         var pageLayers: [NotchModule: () -> Void] = [:]
+        var calendarReturn: NotchModule?
+        var returnedFromCalendar = 0
+        func returnFromCalendar() { calendarReturn = nil; returnedFromCalendar += 1 }
         var captureControls: AnyObject?
         var heldDrag = false
         var presentationSyncs = 0
@@ -379,6 +382,20 @@ enum NotchDestinationContract {
         readings.showMetric(.disk, fromMenuBar: .diskActivity)
         suite.expect(readings.expanded && readings.menuBarReading == .diskActivity,
                      "a disk detail opened inside the island has no stale menu bar reading")
+        let meeting = Service()
+        meeting.open(.calendar)
+        meeting.calendarReturn = .agents
+        meeting.stepBack()
+        suite.expect(meeting.expanded && meeting.returnedFromCalendar == 1,
+                     "Escape on a calendar a meeting row opened leads back to that page")
+        let monthOpen = Service()
+        monthOpen.open(.calendar)
+        monthOpen.calendarReturn = .agents
+        var monthClosed = false
+        monthOpen.pageLayers[.calendar] = { monthClosed = true }
+        monthOpen.stepBack()
+        suite.expect(monthClosed && monthOpen.returnedFromCalendar == 0,
+                     "the calendar's own month layer closes before Escape leads back")
 
         let tile = Service()
         tile.open(.system)

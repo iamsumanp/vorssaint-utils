@@ -37,5 +37,22 @@ enum NotchMeetingTests {
         suite.expect(!NotchMeetingSupport.canJoin(event(startsIn: 2, link: false), at: now)
                      && !NotchMeetingSupport.canJoin(event(startsIn: -1, allDay: true), at: now),
                      "an event without a link, or an all-day one, has nothing to join")
+
+        let lead = NotchMeetingSupport.summaryJoinLeadTime
+        suite.expect(NotchMeetingSupport.canJoin(event(startsIn: 1), at: now, lead: lead)
+                     && NotchMeetingSupport.canJoin(event(startsIn: -10), at: now, lead: lead),
+                     "the AI summary offers Join from one minute before the start and while the call runs")
+        suite.expect(!NotchMeetingSupport.canJoin(event(startsIn: 2), at: now, lead: lead),
+                     "the AI summary offers no Join two minutes before the start")
+
+        let running = event(startsIn: -5)
+        let upcoming = event(startsIn: 30)
+        suite.expect(NotchMeetingSupport.summaryMeeting([running, upcoming], next: upcoming, now: now) == running,
+                     "a call under way stays in the summary, ahead of the next one")
+        suite.expect(NotchMeetingSupport.summaryMeeting([event(startsIn: -40), upcoming], next: upcoming,
+                                                        now: now) == upcoming,
+                     "a call that has ended gives way to the next one")
+        suite.expect(NotchMeetingSupport.summaryMeeting([event(startsIn: -5, link: false)], next: nil, now: now) == nil,
+                     "an event under way without a call link is not kept in the summary")
     }
 }
