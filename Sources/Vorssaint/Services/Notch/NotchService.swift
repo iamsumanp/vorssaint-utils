@@ -194,6 +194,9 @@ final class NotchService: ObservableObject {
     @Published private var musicDetailVisible = false
     /// Set by the open island while a level reading shows below its page.
     @Published private var levelRowVisible = false
+    /// The AI page shows its cards, or else its short summary; the island is
+    /// only as tall as the one it shows.
+    @Published private(set) var agentsShowCards = false
 
     private var windowHost: NotchWindowHost?
     private var panel: NotchPanel? { windowHost?.panel }
@@ -1038,6 +1041,12 @@ final class NotchService: ObservableObject {
         let providers = NotchAgentSupport.pageProviders(snapshot: usage, hasCodexAccounts: !accounts.isEmpty,
                                                         hasClaudeAccount: claudeAccount != nil)
         guard !providers.isEmpty else { return 0 }
+        guard agentsShowCards else {
+            // The summary: the agent's line and, with the calendar on, the
+            // next meeting's, each a row as tall as the music player's.
+            let rows: CGFloat = NotchCalendarSupport.isEnabled() ? 2 : 1
+            return 4 + rows * NotchLayout.musicAgentsRowHeight + (rows - 1) * 8 + 6
+        }
         return NotchAgentSupport.contentHeight(NotchAgentSupport.rows(
             NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: accounts,
                                     claudeAccount: claudeAccount, snapshot: usage),
@@ -1294,10 +1303,12 @@ final class NotchService: ObservableObject {
     /// calendar…), the island opens on that page a few seconds after launch.
     /// Never set otherwise, so it adds nothing.
     private lazy var testOpen: Void = {
+        // "agents:cards" opens the AI page with its cards showing.
         guard let value = ProcessInfo.processInfo.environment["VORSSAINT_TEST_OPEN_NOTCH"],
-              let module = NotchModule(rawValue: value) else { return }
+              let module = NotchModule(rawValue: value.components(separatedBy: ":")[0]) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             self?.open(module, pinned: true, takeFocus: false)
+            if value == "agents:cards" { self?.setAgentsShowCards(true) }
         }
     }()
 
@@ -1468,6 +1479,7 @@ final class NotchService: ObservableObject {
         captureControlsWork?.cancel(); captureControlsWork = nil
         musicDetailVisible = false
         levelRowVisible = false
+        agentsShowCards = false
         pageLayers.removeAll()
         clipboardPinnedOnly = false
         panel?.handleScroll = nil
@@ -1772,6 +1784,14 @@ final class NotchService: ObservableObject {
               })
         else { return }
         next.makeKey()
+    }
+
+    /// Opens or folds the AI page's cards. Open, Escape and the top row's
+    /// back button fold them again.
+    func setAgentsShowCards(_ shows: Bool) {
+        guard shows != agentsShowCards else { return }
+        setPageLayer(.agents, close: shows ? { [weak self] in self?.setAgentsShowCards(false) } : nil)
+        mutatePresentation { agentsShowCards = shows }
     }
 
     func setMusicDetailsVisible(_ visible: Bool) {
