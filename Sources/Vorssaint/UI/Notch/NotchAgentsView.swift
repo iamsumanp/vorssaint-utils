@@ -107,12 +107,13 @@ struct NotchAgentsView: View {
         }
     }
 
-    /// One line per agent the page would show cards for, with the limit
-    /// closest to running out, and the next meeting below. A click on an
+    /// One agent line, Claude's when there is one, with the limit closest
+    /// to running out, and the next meeting below. A click on an
     /// agent opens the cards; the meeting opens the calendar on it.
     private func summary(now: Date) -> some View {
         VStack(spacing: 8) {
-            ForEach(providers.prefix(2), id: \.self) { provider in
+            // Claude when it is there, else the first agent with cards.
+            ForEach(Array((providers.contains(.claude) ? [.claude] : providers).prefix(1)), id: \.self) { provider in
                 Button { withAnimation(.easeOut(duration: 0.18)) { showsCards = true } } label: {
                     agentLine(provider, now: now)
                 }
