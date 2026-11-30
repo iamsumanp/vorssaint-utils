@@ -19,6 +19,10 @@ struct NotchAgentsView: View {
     @AppStorage(DefaultsKey.notchAgentsOpenCode) private var opencode = true
     @AppStorage(DefaultsKey.notchAgentsCopilot) private var copilot = true
     @AppStorage(DefaultsKey.notchAgentsCursor) private var cursor = true
+    @ObservedObject private var calendar = NotchCalendarService.shared
+    /// The page opens on a short summary; the cards show once it is clicked
+    /// and fold away again whenever the page closes.
+    @State private var showsCards = false
 
     private var text: NotchAgentStrings { FeatureStrings.notchAgents(l10n.language) }
     private var chosenPeriod: AgentPeriod { AgentPeriod(rawValue: period) ?? .today }
@@ -60,6 +64,8 @@ struct NotchAgentsView: View {
                 NotchEmptyView(symbol: "sparkles", message: text.empty)
             } else if rows.isEmpty {
                 NotchEmptyView(symbol: "square.grid.2x2", message: text.noCards)
+            } else if !showsCards {
+                TimelineView(.periodic(from: .now, by: 15)) { context in summary(now: context.date) }
             } else {
                 let rows = rows
                 TimelineView(.periodic(from: .now, by: 15)) { context in
@@ -73,7 +79,17 @@ struct NotchAgentsView: View {
                 // The period drives several cards, so it sits in the island's
                 // top row, beside the camera, while any of them shows.
                 .notchBand(leading: {
-                    if rows.joined().contains(where: { $0.card.followsPeriod }) { periodMenu }
+                    HStack(spacing: 6) {
+                        Button { withAnimation(.easeOut(duration: 0.18)) { showsCards = false } } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 22, height: 20)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(SettingsNavigationStrings.localized(l10n.language).back)
+                        if rows.joined().contains(where: { $0.card.followsPeriod }) { periodMenu }
+                    }
                 })
             }
         }
@@ -84,10 +100,80 @@ struct NotchAgentsView: View {
             accounts.pageDidAppear(preview: preview)
         }
         .onDisappear {
+            showsCards = false
             guard !preview else { return }
             usage.pageDidDisappear()
             accounts.pageDidDisappear()
         }
+    }
+
+    /// One line per agent the page would show cards for, with the limit
+    /// closest to running out, and the next meeting below. A click on an
+    /// agent opens the cards; the meeting opens the calendar on it.
+    private func summary(now: Date) -> some View {
+        VStack(spacing: 8) {
+            ForEach(providers.prefix(2), id: \.self) { provider in
+                Button { withAnimation(.easeOut(duration: 0.18)) { showsCards = true } } label: {
+                    agentLine(provider, now: now)
+                }
+                .buttonStyle(.plain)
+            }
+            if NotchCalendarSupport.isEnabled() {
+                if let event = NotchService.shared.nextMeeting {
+                    NotchMusicMeetingRow(event: event)
+                } else {
+                    Button { NotchService.shared.open(.calendar) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "calendar").font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text(FeatureStrings.notchCalendar(l10n.language).empty)
+                                .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, minHeight: NotchLayout.musicAgentsRowHeight,
+                               maxHeight: NotchLayout.musicAgentsRowHeight)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 4)
+    }
+
+    private func agentLine(_ provider: AgentProvider, now: Date) -> some View {
+        let window = (usage.snapshot.limits[provider]?.windows ?? [])
+            .map { AgentLimitSupport.current($0, at: now) }
+            .max { $0.usedPercent < $1.usedPercent }
+        let mode = NotchAgentLimitDisplay(rawValue: display) ?? .remaining
+        return HStack(spacing: 8) {
+            NotchAgentMark(provider: provider, size: 13, tint: provider.tint)
+                .frame(width: 17, height: 17)
+            Text(provider.displayName)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+            if let plan = usage.snapshot.plans[provider] { NotchAgentChip(text: plan.name, tint: provider.tint) }
+            Spacer(minLength: 6)
+            if let window {
+                NotchAgentMeter(value: mode == .remaining ? window.remainingFraction : window.usedFraction,
+                                tint: agentLimitTint(provider, usedFraction: window.usedFraction), height: 4)
+                    .frame(width: 70, height: 4)
+                Text(NotchAgentSupport.limitShare(window, display: mode, text: text))
+                    .font(.system(size: 11, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: NotchLayout.musicAgentsRowHeight,
+               maxHeight: NotchLayout.musicAgentsRowHeight)
+        .contentShape(Rectangle())
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     private var periodMenu: some View {

@@ -1289,7 +1289,20 @@ final class NotchService: ObservableObject {
         running ? islandWindowIDs : []
     }
 
+    /// For checking a page by eye: launched with
+    /// `open -a Vorssaint --env VORSSAINT_TEST_OPEN_NOTCH=<module>` (agents,
+    /// calendar…), the island opens on that page a few seconds after launch.
+    /// Never set otherwise, so it adds nothing.
+    private lazy var testOpen: Void = {
+        guard let value = ProcessInfo.processInfo.environment["VORSSAINT_TEST_OPEN_NOTCH"],
+              let module = NotchModule(rawValue: value) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            self?.open(module, pinned: true, takeFocus: false)
+        }
+    }()
+
     func syncWithPreferences() {
+        _ = testOpen
         preferenceSyncWork?.cancel(); preferenceSyncWork = nil
         guard NotchSupport.isEnabled() else { stop(); return }
         if !running {
@@ -1576,7 +1589,14 @@ final class NotchService: ObservableObject {
     /// one counting down, else the next start this week, so a song never
     /// hides what comes next.
     var musicMeeting: NotchCalendarEvent? {
-        guard modules.contains(.music), hasMusicActivity, NotchCalendarSupport.isEnabled() else { return nil }
+        guard modules.contains(.music), hasMusicActivity else { return nil }
+        return nextMeeting
+    }
+
+    /// The meeting coming up, whatever is playing: the one counting down,
+    /// else the next timed start this week. The AI page's summary names it.
+    var nextMeeting: NotchCalendarEvent? {
+        guard NotchCalendarSupport.isEnabled() else { return nil }
         let calendar = NotchCalendarService.shared
         if hasCalendarActivity, let countdown = calendar.countdown, !countdown.ongoing { return countdown.event }
         return NotchCalendarSupport.tileEvent(calendar.events, now: Date())
