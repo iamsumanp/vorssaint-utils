@@ -21,8 +21,8 @@ struct NotchAgentsView: View {
     @AppStorage(DefaultsKey.notchAgentsCursor) private var cursor = true
     @ObservedObject private var calendar = NotchCalendarService.shared
     /// The page opens on a short summary; the cards show once it is clicked
-    /// and fold away again whenever the page closes.
-    @State private var showsCards = false
+    /// and fold away again whenever the island closes.
+    @ObservedObject private var notch = NotchService.shared
 
     private var text: NotchAgentStrings { FeatureStrings.notchAgents(l10n.language) }
     private var chosenPeriod: AgentPeriod { AgentPeriod(rawValue: period) ?? .today }
@@ -64,7 +64,7 @@ struct NotchAgentsView: View {
                 NotchEmptyView(symbol: "sparkles", message: text.empty)
             } else if rows.isEmpty {
                 NotchEmptyView(symbol: "square.grid.2x2", message: text.noCards)
-            } else if !showsCards {
+            } else if !notch.agentsShowCards {
                 TimelineView(.periodic(from: .now, by: 15)) { context in summary(now: context.date) }
             } else {
                 let rows = rows
@@ -80,14 +80,9 @@ struct NotchAgentsView: View {
                 // top row, beside the camera, while any of them shows.
                 .notchBand(leading: {
                     HStack(spacing: 6) {
-                        Button { withAnimation(.easeOut(duration: 0.18)) { showsCards = false } } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 10, weight: .semibold))
-                                .frame(width: 22, height: 20)
-                                .contentShape(Rectangle())
+                        NotchBandBackButton(title: summaryProvider?.displayName ?? text.modelsCard) {
+                            notch.setAgentsShowCards(false)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(SettingsNavigationStrings.localized(l10n.language).back)
                         if rows.joined().contains(where: { $0.card.followsPeriod }) { periodMenu }
                     }
                 })
@@ -100,7 +95,6 @@ struct NotchAgentsView: View {
             accounts.pageDidAppear(preview: preview)
         }
         .onDisappear {
-            showsCards = false
             guard !preview else { return }
             usage.pageDidDisappear()
             accounts.pageDidDisappear()
@@ -112,9 +106,8 @@ struct NotchAgentsView: View {
     /// agent opens the cards; the meeting opens the calendar on it.
     private func summary(now: Date) -> some View {
         VStack(spacing: 8) {
-            // Claude when it is there, else the first agent with cards.
-            ForEach(Array((providers.contains(.claude) ? [.claude] : providers).prefix(1)), id: \.self) { provider in
-                Button { withAnimation(.easeOut(duration: 0.18)) { showsCards = true } } label: {
+            if let provider = summaryProvider {
+                Button { notch.setAgentsShowCards(true) } label: {
                     agentLine(provider, now: now)
                 }
                 .buttonStyle(.plain)
@@ -139,9 +132,14 @@ struct NotchAgentsView: View {
                     .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
             }
-            Spacer(minLength: 0)
         }
         .padding(.top, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Claude when it is there, else the first agent with cards.
+    private var summaryProvider: AgentProvider? {
+        providers.contains(.claude) ? .claude : providers.first
     }
 
     private func agentLine(_ provider: AgentProvider, now: Date) -> some View {
