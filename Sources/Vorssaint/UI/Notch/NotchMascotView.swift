@@ -178,9 +178,15 @@ final class NotchMascotRig: NSObject {
             whiskers.lineWidth = max(0.6, size * 0.028)
             for fur in [leftEarFur, rightEarFur] { fur.fillColor = palette.light.cgColor }
             // Each ear turns around the point where it meets the head.
+            // A layout can come while the ears lean (asleep) or move: a
+            // frame set through that turn lands the ear off the head, so
+            // the turn is undone first and the ear placed by its pivot.
             for (ear, base) in [(leftEar, parts.leftEarBase), (rightEar, parts.rightEarBase)] {
+                ear.removeAllAnimations()
+                ear.transform = CATransform3DIdentity
                 ear.anchorPoint = CGPoint(x: base.x / size, y: base.y / size)
-                ear.frame = box
+                ear.bounds = box
+                ear.position = base
                 ear.contentsScale = scale
             }
             restEars(animated: false)
