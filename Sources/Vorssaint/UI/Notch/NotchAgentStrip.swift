@@ -270,11 +270,13 @@ struct NotchMusicAgentsRow: View {
 /// calendar's bar, the title, the minutes left and Join once the call opens.
 /// The row opens the event; Join joins the call.
 struct NotchMusicMeetingRow: View {
+    /// The meeting to show; the music player's own when nil.
+    var event: NotchCalendarEvent? = nil
     @ObservedObject private var calendar = NotchCalendarService.shared
     @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        if let event = NotchService.shared.musicMeeting {
+        if let event = event ?? NotchService.shared.musicMeeting {
             let title = NotchCalendarStrip.displayTitle(event, untitled: FeatureStrings.notchCalendar(l10n.language).untitled)
             TimelineView(.periodic(from: .now, by: 15)) { context in
                 Button { NotchService.shared.openMeetingEvent(event) } label: {
