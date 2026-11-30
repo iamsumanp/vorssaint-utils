@@ -108,7 +108,7 @@ struct NotchAgentsView: View {
         VStack(spacing: 8) {
             if let provider = summaryProvider {
                 Button { notch.setAgentsShowCards(true) } label: {
-                    agentLine(provider, now: now)
+                    NotchAgentSummaryLine(provider: provider, now: now)
                 }
                 .buttonStyle(.plain)
             }
@@ -141,39 +141,6 @@ struct NotchAgentsView: View {
     /// Claude when it is there, else the first agent with cards.
     private var summaryProvider: AgentProvider? {
         providers.contains(.claude) ? .claude : providers.first
-    }
-
-    private func agentLine(_ provider: AgentProvider, now: Date) -> some View {
-        let window = (usage.snapshot.limits[provider]?.windows ?? [])
-            .map { AgentLimitSupport.current($0, at: now) }
-            .max { $0.usedPercent < $1.usedPercent }
-        let mode = NotchAgentLimitDisplay(rawValue: display) ?? .remaining
-        return HStack(spacing: 8) {
-            NotchAgentMark(provider: provider, size: 13, tint: provider.tint)
-                .frame(width: 17, height: 17)
-            Text(provider.displayName)
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(1)
-            if let plan = usage.snapshot.plans[provider] { NotchAgentChip(text: plan.name, tint: provider.tint) }
-            Spacer(minLength: 6)
-            if let window {
-                NotchAgentMeter(value: mode == .remaining ? window.remainingFraction : window.usedFraction,
-                                tint: agentLimitTint(provider, usedFraction: window.usedFraction), height: 4)
-                    .frame(width: 70, height: 4)
-                Text(NotchAgentSupport.limitShare(window, display: mode, text: text))
-                    .font(.system(size: 11, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Image(systemName: "chevron.right")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: NotchLayout.musicAgentsRowHeight,
-               maxHeight: NotchLayout.musicAgentsRowHeight)
-        .contentShape(Rectangle())
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
     private var periodMenu: some View {
@@ -257,7 +224,7 @@ struct NotchAgentsView: View {
     }
 }
 
-private struct NotchAgentChip: View {
+struct NotchAgentChip: View {
     let text: String
     var tint: Color = .white
 

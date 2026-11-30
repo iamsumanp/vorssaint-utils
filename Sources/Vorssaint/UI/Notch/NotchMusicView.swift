@@ -215,11 +215,22 @@ struct NotchMusicView: View {
             NotchAudioControls()
                 .padding(.top, NotchLayout.rowSpacing)
         }
+        if !preview, let provider = NotchService.shared.musicAgentLineProvider {
+            // Nothing playing: the agent's line, then the next meeting with
+            // Join a minute before, as the AI page's summary has them.
+            TimelineView(.periodic(from: .now, by: 15)) { context in
+                Button { NotchService.shared.open(.agents); NotchService.shared.setAgentsShowCards(true) } label: {
+                    NotchAgentSummaryLine(provider: provider, now: context.date)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, NotchLayout.rowSpacing)
+        }
         if showsMeeting {
-            NotchMusicMeetingRow()
+            NotchMusicMeetingRow(joinLead: service.playback == nil ? NotchMeetingSupport.summaryJoinLeadTime : nil)
                 .padding(.top, NotchLayout.rowSpacing)
         }
-        if showsAgents {
+        if showsAgents, NotchService.shared.musicAgentLineProvider == nil {
             NotchMusicAgentsRow()
                 .padding(.top, NotchLayout.rowSpacing)
         }

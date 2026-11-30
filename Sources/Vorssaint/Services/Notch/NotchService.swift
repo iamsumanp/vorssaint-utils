@@ -1515,8 +1515,28 @@ final class NotchService: ObservableObject {
     /// one counting down, else the next start this week, so a song never
     /// hides what comes next.
     var musicMeeting: NotchCalendarEvent? {
-        guard modules.contains(.music), hasMusicActivity else { return nil }
-        return nextMeeting
+        guard modules.contains(.music) else { return nil }
+        if musicIdle {
+            // With nothing playing the page leads to what comes next, a
+            // call under way included, as the AI page's summary does.
+            guard NotchCalendarSupport.isEnabled() else { return nil }
+            return NotchMeetingSupport.summaryMeeting(NotchCalendarService.shared.events, next: nextMeeting, now: Date())
+        }
+        return hasMusicActivity ? nextMeeting : nil
+    }
+
+    /// Nothing is playing, so the music page has room below its idle player.
+    var musicIdle: Bool { NotchMusicService.shared.playback == nil }
+
+    /// The agent whose line sits below the idle player: Claude when it is
+    /// there, else the first agent the AI page has cards for.
+    var musicAgentLineProvider: AgentProvider? {
+        guard modules.contains(.music), modules.contains(.agents), musicIdle else { return nil }
+        let usage = AgentUsageService.shared
+        let accounts = NotchAgentSupport.showsCodexAccounts() && !CodexProfileLimitsService.shared.states.isEmpty
+        let providers = NotchAgentSupport.pageProviders(snapshot: usage.snapshot, hasCodexAccounts: accounts,
+                                                        hasClaudeAccount: !usage.claudeProfile.isDefault)
+        return providers.contains(.claude) ? .claude : providers.first
     }
 
     /// The meeting coming up, whatever is playing: the one counting down,
@@ -1531,7 +1551,8 @@ final class NotchService: ObservableObject {
     var musicShowsMeeting: Bool { musicMeeting != nil }
 
     var musicShowsAgents: Bool {
-        modules.contains(.music) && modules.contains(.agents) && hasAgentActivity && hasMusicActivity
+        musicAgentLineProvider != nil
+            || modules.contains(.music) && modules.contains(.agents) && hasAgentActivity && hasMusicActivity
     }
 
     /// Opens the Calendar page scrolled to the countdown's event.

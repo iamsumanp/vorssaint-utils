@@ -336,3 +336,48 @@ struct NotchMusicMeetingRow: View {
         return formatter.string(from: event.start)
     }
 }
+
+/// One agent's line: its mark, name, plan and the limit closest to running
+/// out. The AI page's summary opens on it, and the music page shows it
+/// below the player while nothing plays.
+struct NotchAgentSummaryLine: View {
+    let provider: AgentProvider
+    let now: Date
+    @ObservedObject private var usage = AgentUsageService.shared
+    @ObservedObject private var l10n = L10n.shared
+    @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
+
+    var body: some View {
+        let window = (usage.snapshot.limits[provider]?.windows ?? [])
+            .map { AgentLimitSupport.current($0, at: now) }
+            .max { $0.usedPercent < $1.usedPercent }
+        let mode = NotchAgentLimitDisplay(rawValue: display) ?? .remaining
+        let text = FeatureStrings.notchAgents(l10n.language)
+        return HStack(spacing: 8) {
+            NotchAgentMark(provider: provider, size: 13, tint: provider.tint)
+                .frame(width: 17, height: 17)
+            Text(provider.displayName)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+            if let plan = usage.snapshot.plans[provider] { NotchAgentChip(text: plan.name, tint: provider.tint) }
+            Spacer(minLength: 6)
+            if let window {
+                NotchAgentMeter(value: mode == .remaining ? window.remainingFraction : window.usedFraction,
+                                tint: agentLimitTint(provider, usedFraction: window.usedFraction), height: 4)
+                    .frame(width: 70, height: 4)
+                Text(NotchAgentSupport.limitShare(window, display: mode, text: text))
+                    .font(.system(size: 11, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: NotchLayout.musicAgentsRowHeight,
+               maxHeight: NotchLayout.musicAgentsRowHeight)
+        .contentShape(Rectangle())
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+    }
+}
