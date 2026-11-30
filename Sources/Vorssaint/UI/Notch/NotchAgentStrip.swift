@@ -272,13 +272,19 @@ struct NotchMusicAgentsRow: View {
 struct NotchMusicMeetingRow: View {
     /// The meeting to show; the music player's own when nil.
     var event: NotchCalendarEvent? = nil
+    /// How long before the start Join appears at the row's end; nil keeps
+    /// the row to the time, as the music player has it.
+    var joinLead: TimeInterval? = nil
     @ObservedObject private var calendar = NotchCalendarService.shared
     @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         if let event = event ?? NotchService.shared.musicMeeting {
             let title = NotchCalendarStrip.displayTitle(event, untitled: FeatureStrings.notchCalendar(l10n.language).untitled)
-            TimelineView(.periodic(from: .now, by: 15)) { context in
+            // Each second only while Join may appear, so it shows on time.
+            TimelineView(.periodic(from: .now, by: joinLead == nil ? 15 : 1)) { context in
+                let joinable = joinLead.map { NotchMeetingSupport.canJoin(event, at: context.date, lead: $0) } ?? false
+                HStack(spacing: 6) {
                 Button { NotchService.shared.openMeetingEvent(event) } label: {
                     HStack(spacing: 8) {
                         RoundedRectangle(cornerRadius: 1.5, style: .continuous)
@@ -300,6 +306,16 @@ struct NotchMusicMeetingRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                if joinable {
+                    Button { NotchMeetingSupport.join(event) } label: {
+                        NotchJoinPill(title: NotchMeetingSupport.joinTitle(l10n.language), fontSize: 11)
+                    }
+                    .buttonStyle(.plain)
+                    .help(NotchMeetingSupport.joinHelp(event, language: l10n.language))
+                    .accessibilityLabel(NotchMeetingSupport.joinHelp(event, language: l10n.language))
+                    .padding(.trailing, 8)
+                }
+                }
                 .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
         }

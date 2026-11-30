@@ -113,8 +113,9 @@ struct NotchAgentsView: View {
                 .buttonStyle(.plain)
             }
             if NotchCalendarSupport.isEnabled() {
-                if let event = NotchService.shared.nextMeeting {
-                    NotchMusicMeetingRow(event: event)
+                if let event = NotchMeetingSupport.summaryMeeting(calendar.events, next: NotchService.shared.nextMeeting,
+                                                                  now: now) {
+                    NotchMusicMeetingRow(event: event, joinLead: NotchMeetingSupport.summaryJoinLeadTime)
                 } else {
                     Button { NotchService.shared.open(.calendar) } label: {
                         HStack(spacing: 8) {

@@ -137,7 +137,10 @@ final class NotchService: ObservableObject {
     @Published private(set) var captureControlsCollapsed = false
     @Published private(set) var captureSelectionInProgress = false
     @Published var pinned = false
-    @Published private(set) var selected: NotchModule = .controls
+    @Published private(set) var selected: NotchModule = .controls {
+        // Leaving the calendar any other way forgets where it was opened from.
+        didSet { if selected != .calendar, calendarReturn != nil { calendarReturn = nil } }
+    }
     @Published private(set) var showingAppPanel = false
     @Published private(set) var showingSections = false
     @Published private(set) var sectionQuery = ""
@@ -184,6 +187,9 @@ final class NotchService: ObservableObject {
     /// The AI page shows its cards, or else its short summary; the island is
     /// only as tall as the one it shows.
     @Published private(set) var agentsShowCards = false
+    /// The page a meeting row opened the calendar from, so the calendar's top
+    /// row and Escape lead back to it.
+    @Published private(set) var calendarReturn: NotchModule?
 
     private var windowHost: NotchWindowHost?
     private var panel: NotchPanel? { windowHost?.panel }
@@ -1390,6 +1396,7 @@ final class NotchService: ObservableObject {
         captureControlsWork?.cancel(); captureControlsWork = nil
         musicDetailVisible = false
         agentsShowCards = false
+        calendarReturn = nil
         pageLayers.removeAll()
         clipboardPinnedOnly = false
         panel?.handleScroll = nil
@@ -1540,8 +1547,10 @@ final class NotchService: ObservableObject {
     /// page the closed island's calendar would lead to (the player).
     func openMeetingEvent(_ event: NotchCalendarEvent) {
         let calendar = NotchCalendarService.shared
+        let from: NotchModule? = expanded && !showingSections && selected != .calendar ? selected : nil
         calendar.revealing = event.id
         open(.calendar)
+        calendarReturn = selected == .calendar ? from : nil
         if !expanded || selected != .calendar || showingSections || showingAppPanel { calendar.revealing = nil }
     }
 
@@ -2138,9 +2147,18 @@ final class NotchService: ObservableObject {
             if detailHasPage { goBack() } else { collapse() }
         } else if let close = pageLayers[selected] {
             close()
+        } else if selected == .calendar, calendarReturn != nil {
+            returnFromCalendar()
         } else {
             collapse()
         }
+    }
+
+    /// Back from a calendar a meeting row opened, to the page it came from.
+    func returnFromCalendar() {
+        guard let page = calendarReturn else { return }
+        calendarReturn = nil
+        open(page)
     }
 
     /// A page reports the layer it shows over its content with how to close

@@ -425,6 +425,11 @@ struct NotchView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if showsDetail {
             NotchBandBackButton(title: service.detailTitle, action: service.goBack)
+        } else if service.selected == .calendar, let page = service.calendarReturn {
+            // A meeting row opened the calendar; the way back leads to its page.
+            NotchBandBackButton(title: page == .agents ? NotchCompactActivity.agents.title(l10n.language)
+                                    : page.rawValue.capitalized,
+                                action: service.returnFromCalendar)
         } else if band.sectionsButton {
             // Without the floating button, the sections stay one click away;
             // the row keeps it room before the page's own controls.

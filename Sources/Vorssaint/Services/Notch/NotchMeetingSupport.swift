@@ -10,6 +10,8 @@ import SwiftUI
 enum NotchMeetingSupport {
     /// How long before its start a meeting offers to be joined from the closed island.
     static let joinLeadTime: TimeInterval = 10 * 60
+    /// The AI page's summary offers Join only from a minute before the start.
+    static let summaryJoinLeadTime: TimeInterval = 60
 
     private static let tail = #"[^\s<>"'\]\)]*"#
     /// Checked in order; the first link found wins.
@@ -50,9 +52,19 @@ enum NotchMeetingSupport {
     }
 
     /// From `joinLeadTime` before the start until the end, for a timed event with a link.
-    static func canJoin(_ event: NotchCalendarEvent, at now: Date) -> Bool {
+    static func canJoin(_ event: NotchCalendarEvent, at now: Date, lead: TimeInterval = joinLeadTime) -> Bool {
         guard event.meetingURL != nil, !event.allDay else { return false }
-        return now < event.end && event.start.timeIntervalSince(now) <= joinLeadTime
+        return now < event.end && event.start.timeIntervalSince(now) <= lead
+    }
+
+    /// The meeting the AI page's summary names: a call under way that can
+    /// still be joined, else the next one coming up.
+    static func summaryMeeting(_ events: [NotchCalendarEvent], next: NotchCalendarEvent?,
+                               now: Date) -> NotchCalendarEvent? {
+        let underWay = events
+            .filter { !$0.allDay && $0.meetingURL != nil && $0.start <= now && now < $0.end }
+            .min { $0.start > $1.start }
+        return underWay ?? next
     }
 
     /// Join on the closed island: a joinable call, unless the fork's switch
