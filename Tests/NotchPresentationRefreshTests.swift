@@ -307,7 +307,12 @@ enum NotchPresentationRefreshContract {
         var countdownOpenings = 0
         func openCountdownEvent() { countdownOpenings += 1; expanded = true }
         var meetingJoins = 0
-        @discardableResult func joinCountdownMeeting() -> Bool { meetingJoins += 1; return false }
+        /// Only a meeting showing Join joins; a click anywhere else opens the event.
+        @discardableResult func joinCountdownMeeting() -> Bool {
+            guard calendarStripJoinsOnActivate else { return false }
+            meetingJoins += 1
+            return true
+        }
         func collapse() { expanded = false }
         var edgeClicksEnabled = false
         func syncScreenEdgeClicks() { edgeClicksEnabled = true }
