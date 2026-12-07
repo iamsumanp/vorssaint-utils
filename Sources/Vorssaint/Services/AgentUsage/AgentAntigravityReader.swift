@@ -120,9 +120,17 @@ enum AgentAntigravityReader {
                   let generation = Protobuf(Data(bytes: blob, count: Int(bytes))).message(1) else { continue }
             guard let step = generation.pairs(20)["last_step_index"].flatMap({ Int64($0) }), step >= Int64(cursor.offset)
             else { continue }
-            let model = generation.string(19) ?? generation.string(21) ?? ""
+            // Some replies name only the label, "Gemini 4 Hydrogen (High)",
+            // which reads as the id the others carry, "gemini-4-hydrogen-high".
+            let model = generation.string(19) ?? generation.string(21).map(modelID) ?? ""
             if !model.isEmpty { cursor.antigravity.models[step] = model }
         }
+    }
+
+    /// A model's label as an id: lowercased, its words joined by dashes.
+    static func modelID(_ label: String) -> String {
+        label.lowercased().components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".")).inverted)
+            .filter { !$0.isEmpty }.joined(separator: "-")
     }
 
     private static func restart(_ cursor: AgentLogCursor, announce: Bool, line: (Data) -> Void) {

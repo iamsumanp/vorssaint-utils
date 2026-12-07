@@ -324,7 +324,8 @@ enum AgentPricing {
     }
 
     /// Readable model names: "claude-opus-5-5" reads "Opus 5.5" and
-    /// "gpt-6-astra" reads "GPT-6 Astra". Built from the name itself, so a
+    /// "gpt-6-astra" reads "GPT-6 Astra" and "gemini-3.5-flash-lite" reads
+    /// "Gemini 3.5 Flash Lite". Built from the name itself, so a
     /// model no list knows yet still reads well.
     static func displayName(_ model: String) -> String {
         let id = normalized(model)
@@ -342,6 +343,15 @@ enum AgentPricing {
             let version = versions.joined(separator: ".")
             let name = [words.first?.capitalized ?? "", version] + words.dropFirst().map(\.capitalized)
             return name.filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        if id.hasPrefix("gemini-") {
+            // "gemini-4-hydrogen-tiered-high" reads "Gemini 4 Hydrogen": the
+            // tier and the effort Antigravity runs it at are the same model,
+            // as a one-letter effort tag like "-h" is.
+            let efforts: Set<String> = ["tiered", "high", "medium", "low", "thinking"]
+            let parts = id.dropFirst(7).split(separator: "-").map(String.init)
+                .filter { !efforts.contains($0) && !($0.count == 1 && $0.first?.isLetter == true) }
+            return (["Gemini"] + parts.map { $0.first?.isNumber == true ? $0 : $0.capitalized }).joined(separator: " ")
         }
         guard id.hasPrefix("gpt-") else { return id }
         var parts = id.dropFirst(4).split(separator: "-").map(String.init)

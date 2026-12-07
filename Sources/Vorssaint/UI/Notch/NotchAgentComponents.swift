@@ -207,6 +207,9 @@ private struct NotchAgentGlyphBridge: NSViewRepresentable {
         let image: NSImage?
         let markSize: CGFloat
         let tint: NSColor?
+        // Only a mark turns, as Claude's spark does; an app's full-color
+        // icon, as Antigravity's stands in for Gemini, breathes instead.
+        var turns = spins
         switch AgentMarks.mark(for: provider) {
         case .template(let mark):
             image = mark
@@ -216,13 +219,14 @@ private struct NotchAgentGlyphBridge: NSViewRepresentable {
             image = mark
             markSize = size * 1.35
             tint = nil
+            turns = false
         case nil:
             image = NSImage(systemSymbolName: provider.symbol, accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: size, weight: .semibold))
             markSize = size
             tint = NSColor(provider.tint)
         }
-        view.configureGlyph(image: image, size: markSize, tint: tint, animates: animates, spins: spins)
+        view.configureGlyph(image: image, size: markSize, tint: tint, animates: animates, spins: turns)
     }
     static func dismantleNSView(_ view: NotchAgentAnimationView, coordinator: ()) { view.stop() }
 }

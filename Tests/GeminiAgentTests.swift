@@ -212,6 +212,14 @@ enum GeminiAgentTests {
                         && AgentLogReader.isLog("/u/.gemini/antigravity/conversations/a.db-wal")
                         && !AgentLogReader.isLog("/u/.gemini/antigravity/conversation_summaries.db"),
                      "file events for a chat's database or its log count, other Antigravity files do not")
+        suite.expect(AgentPricing.displayName("gemini-4-hydrogen") == "Gemini 4 Hydrogen"
+                        && AgentPricing.displayName("gemini-4-hydrogen-tiered-high") == "Gemini 4 Hydrogen"
+                        && AgentPricing.displayName("gemini-4-neon-h") == "Gemini 4 Neon"
+                        && AgentPricing.displayName("gemini-3.5-flash-lite") == "Gemini 3.5 Flash Lite",
+                     "Gemini models read by name and version, without the effort they ran at")
+        suite.expect(AgentAntigravityReader.modelID("Gemini 4 Hydrogen (High)") == "gemini-4-hydrogen-high"
+                        && AgentAntigravityReader.modelID("Claude Sonnet 4.6 (Thinking)") == "claude-sonnet-4.6-thinking",
+                     "a model named only by its label reads as an id")
         suite.expect(AgentProvider.gemini.readsDatabase && !AgentProvider.gemini.reportsLimits,
                      "Gemini is read again from its databases each launch and reports no plan limits")
     }
