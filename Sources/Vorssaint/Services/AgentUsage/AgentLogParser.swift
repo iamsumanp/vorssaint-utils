@@ -73,6 +73,10 @@ struct AgentLogState: Equatable {
     var copilotTurnID: String?
     var copilotFinalResponse = false
     /// The prompt ordinal and optional timestamp identify the turn when Cursor rewrites the file.
+    /// The newest Antigravity step whose turn events went out, and when the
+    /// chat last moved.
+    var geminiLastStep = -1
+    var geminiLastActivity: Date?
     var cursorPromptCount = 0
     var cursorPromptTimestamp: Date?
     var cursorLastActivity: Date?
@@ -249,6 +253,10 @@ enum AgentLogParser {
     /// and the project folder name are taken; prompts and replies are not.
     static func parseCursor(_ line: Data, state: inout AgentLogState, now: Date) -> [AgentLogEntry] {
         CursorReader().parse(line, state: &state, now: now)
+    }
+
+    static func parseGemini(_ line: Data, state: inout AgentLogState, now: Date) -> [AgentLogEntry] {
+        GeminiReader().parse(line, state: &state, now: now)
     }
 
     /// The workspace folder Cursor encodes in

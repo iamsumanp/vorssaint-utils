@@ -526,14 +526,14 @@ final class AgentUsageStore {
     var saved: Saved {
         var keys = [String](repeating: "", count: records.count)
         for (key, position) in index { keys[position] = key }
-        let kept = records.indices.filter { records[$0].provider != .opencode }.map {
+        let kept = records.indices.filter { !records[$0].provider.readsDatabase }.map {
             Saved.Record(key: keys[$0], record: records[$0], billable: billables[$0], sources: sources[$0])
         }
         return Saved(records: kept,
                      limits: limits.values.sorted { $0.provider.rawValue < $1.provider.rawValue },
                      codexPlan: codexPlan, codexPlanObserved: codexPlanObserved,
-                     turns: turns.values.filter { $0.provider != .opencode }.sorted { $0.id < $1.id },
-                     waiting: waiting.values.filter { $0.provider != .opencode }.sorted { $0.id < $1.id })
+                     turns: turns.values.filter { !$0.provider.readsDatabase }.sorted { $0.id < $1.id },
+                     waiting: waiting.values.filter { !$0.provider.readsDatabase }.sorted { $0.id < $1.id })
     }
 
     convenience init(saved: Saved) {
@@ -641,7 +641,7 @@ struct AgentLogRoot: Equatable {
         } : []
         return claude + [(AgentProvider.codex, ".codex/sessions"), (.codex, ".codex/archived_sessions"),
          (.opencode, ".local/share/opencode"), (.copilot, ".copilot/session-state"),
-         (.cursor, ".cursor/projects")].compactMap { provider, path in
+         (.cursor, ".cursor/projects"), (.gemini, AgentAntigravityReader.folder)].compactMap { provider, path in
             guard providers.contains(provider) else { return nil }
             return AgentLogRoot(provider: provider, url: canonical(home.appending(path: path, directoryHint: .isDirectory)))
         }
@@ -666,6 +666,10 @@ struct AgentLogRoot: Equatable {
         let prefix = url.path + "/"
         guard path.hasPrefix(prefix) else { return false }
         if provider == .opencode { return path == url.appending(path: AgentOpenCodeReader.database).path }
+        // Antigravity keeps each chat in a database of its own, side by side.
+        if provider == .gemini {
+            return AgentAntigravityReader.isConversation(path) && !path.dropFirst(prefix.count).contains("/")
+        }
         guard path.hasSuffix(".jsonl") else { return false }
         let parts = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false)
         if provider == .copilot {
@@ -783,6 +787,8 @@ final class AgentLogCursor {
     let parent: String?
     /// Replies still being written and the rows read last, for a database.
     var openCode = AgentOpenCodeProgress()
+    /// The models of replies not read yet, for an Antigravity chat.
+    var antigravity = AgentAntigravityProgress()
     var offset: UInt64 = 0
     var identity: UInt64 = 0
     var pending = Data()
@@ -985,6 +991,9 @@ enum AgentLogReader {
     static func isLog(_ path: String) -> Bool {
         let name = (path as NSString).lastPathComponent
         if name == AgentOpenCodeReader.database || name == AgentOpenCodeReader.database + "-wal" { return true }
+        if path.contains("/" + AgentAntigravityReader.folder + "/") {
+            return AgentAntigravityReader.isConversation(path.hasSuffix("-wal") ? String(path.dropLast(4)) : path)
+        }
         return path.hasSuffix(".jsonl")
     }
 
@@ -1157,6 +1166,17 @@ enum AgentLogReader {
                 }
                 continue
             }
+            // Antigravity's chats sit side by side, one database each.
+            if root.provider == .gemini {
+                let chats = (try? FileManager.default.contentsOfDirectory(
+                    at: root.url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+                for chat in chats where AgentAntigravityReader.isConversation(chat.path) {
+                    if let modified = AgentOpenCodeReader.modified(chat.path), modified >= horizon {
+                        found.append((chat.path, root.provider, modified, false))
+                    }
+                }
+                continue
+            }
             // A Copilot session can contain a complete workspace checkout,
             // databases and checkpoints. Its log has one fixed shallow path;
             // recursively walking the workspace can delay the first snapshot
@@ -1187,6 +1207,10 @@ enum AgentLogReader {
         guard shouldContinue() else { return }
         if cursor.provider == .opencode {
             AgentOpenCodeReader.readAppended(cursor, since: horizon, shouldContinue: shouldContinue, line: line)
+            return
+        }
+        if cursor.provider == .gemini {
+            AgentAntigravityReader.readAppended(cursor, since: horizon, shouldContinue: shouldContinue, line: line)
             return
         }
         if cursor.provider == .cursor {
